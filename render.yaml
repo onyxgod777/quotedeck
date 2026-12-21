@@ -1,0 +1,18 @@
+# Render Blueprint for QuoteDeck (Node web service).
+# The database already exists on Render; set its connection string in the service env.
+services:
+  - type: web
+    name: quotedeck
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /signin
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
