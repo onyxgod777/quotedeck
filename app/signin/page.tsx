@@ -21,7 +21,8 @@ export default async function SignInPage({
         : null;
 
   return (
-    <div className="auth-card">
+    <div className="auth-shell">
+      <div className="auth-card">
       <div className="auth-brand">
         <BrandMark />
         <span className="auth-brand-name">QuoteDeck</span>
@@ -80,6 +81,7 @@ export default async function SignInPage({
         Need an account for your business?{" "}
         <Link href="/signup">Create a workspace</Link>
       </p>
+      </div>
     </div>
   );
 }

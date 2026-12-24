@@ -24,9 +24,7 @@ export default async function RootLayout({
   if (!auth) {
     return (
       <html lang="en">
-        <body>
-          <div className="auth-shell">{children}</div>
-        </body>
+        <body>{children}</body>
       </html>
     );
   }

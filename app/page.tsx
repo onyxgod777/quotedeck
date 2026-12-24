@@ -1,7 +1,10 @@
 import Link from "next/link";
+import { LandingPage } from "@/components/LandingPage";
 import { PageHead } from "@/components/PageHead";
+import { PublicShell } from "@/components/PublicShell";
 import { StatusPill } from "@/components/StatusPill";
-import { requireData } from "@/lib/auth";
+import { getAuth, requireData } from "@/lib/auth";
+import { listPlans } from "@/lib/db";
 import {
   calcTotals,
   dueLabel,
@@ -15,6 +18,16 @@ import {
 } from "@/lib/calc";
 
 export default async function DashboardPage() {
+  const auth = await getAuth();
+  if (!auth) {
+    const plans = await listPlans();
+    return (
+      <PublicShell>
+        <LandingPage plans={plans} />
+      </PublicShell>
+    );
+  }
+
   const db = await requireData();
   const today = todayISO();
   const s = db.settings;
