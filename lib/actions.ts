@@ -31,6 +31,9 @@ import {
   getPlanWithUsage,
 } from "./billing";
 import { CURRENCIES, addDays, round2, todayISO } from "./calc";
+import { sendEmail, textToEmailHtml } from "./email";
+import type { MailResult } from "./email";
+import { buildInvoiceEmail, buildQuoteEmail } from "./email-templates";
 
 function str(fd: FormData, key: string): string {
   return String(fd.get(key) ?? "").trim();
@@ -194,6 +197,33 @@ export async function setQuoteStatus(formData: FormData): Promise<void> {
   redirect(`/quotes/${id}`);
 }
 
+export async function emailQuote(formData: FormData): Promise<void> {
+  const { workspace } = await requireAuth();
+  const id = str(formData, "id");
+  const quote = await getQuote(workspace.id, id);
+  if (!quote) redirect("/quotes");
+
+  const client = await getClient(workspace.id, quote.clientId);
+  if (!client?.email) redirect(`/quotes/${id}?error=email`);
+
+  const message = buildQuoteEmail(quote, client, workspace.settings);
+  const result = await sendEmail({
+    to: client.email,
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
+    replyTo: workspace.settings.email || undefined,
+  });
+  if (!result.ok) redirect(`/quotes/${id}?error=mail`);
+
+  // The first email turns a draft quote into a sent quote.
+  if (quote.status === "draft") {
+    await updateQuoteStatus(workspace.id, id, "sent");
+  }
+  touch();
+  redirect(`/quotes/${id}?sent=email`);
+}
+
 export async function convertQuoteToInvoice(formData: FormData): Promise<void> {
   const { workspace } = await requireAuth();
   const id = str(formData, "id");
@@ -296,11 +326,75 @@ export async function setInvoiceStatus(formData: FormData): Promise<void> {
   redirect(`/invoices/${id}`);
 }
 
+export async function emailInvoice(formData: FormData): Promise<void> {
+  const { workspace } = await requireAuth();
+  const id = str(formData, "id");
+  const invoice = await getInvoice(workspace.id, id);
+  if (!invoice) redirect("/invoices");
+
+  const client = await getClient(workspace.id, invoice.clientId);
+  if (!client?.email) redirect(`/invoices/${id}?error=email`);
+
+  const message = buildInvoiceEmail(invoice, client, workspace.settings);
+  const result = await sendEmail({
+    to: client.email,
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
+    replyTo: workspace.settings.email || undefined,
+  });
+  if (!result.ok) redirect(`/invoices/${id}?error=mail`);
+
+  // The first email turns a draft invoice into a sent invoice.
+  if (invoice.status === "draft") {
+    await updateInvoiceStatus(workspace.id, id, "sent", null);
+  }
+  touch();
+  redirect(`/invoices/${id}?sent=email`);
+}
+
 export async function remindInvoice(formData: FormData): Promise<void> {
   const { workspace } = await requireAuth();
   const id = str(formData, "id");
   const updated = await updateInvoiceReminder(workspace.id, id);
   if (updated) touch();
+}
+
+/** Sends the reminder text from the dialog and records it on the invoice. */
+export async function sendInvoiceReminder(
+  formData: FormData
+): Promise<MailResult> {
+  const { workspace } = await requireAuth();
+  const id = str(formData, "id");
+  const invoice = await getInvoice(workspace.id, id);
+  if (!invoice) return { ok: false, error: "This invoice was not found." };
+  if (invoice.status === "paid") {
+    return { ok: false, error: "This invoice is already paid." };
+  }
+
+  const client = await getClient(workspace.id, invoice.clientId);
+  if (!client?.email) {
+    return { ok: false, error: "This client has no email address yet." };
+  }
+
+  const subject =
+    str(formData, "subject").slice(0, 200) ||
+    `Payment reminder: invoice ${invoice.number} from ${workspace.settings.businessName}`;
+  const body = String(formData.get("body") ?? "").trim().slice(0, 5000);
+  if (!body) return { ok: false, error: "Write a message before you send it." };
+
+  const result = await sendEmail({
+    to: client.email,
+    subject,
+    text: body,
+    html: textToEmailHtml(body),
+    replyTo: workspace.settings.email || undefined,
+  });
+  if (!result.ok) return { ok: false, error: result.error };
+
+  await updateInvoiceReminder(workspace.id, id);
+  touch();
+  return { ok: true };
 }
 
 export async function deleteInvoice(formData: FormData): Promise<void> {

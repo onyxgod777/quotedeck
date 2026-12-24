@@ -8,7 +8,7 @@ import { DEMO_EMAIL, DEMO_PASSWORD } from "@/lib/db";
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; reset?: string }>;
 }) {
   const sp = await searchParams;
   if (await getAuth()) redirect("/");
@@ -32,6 +32,11 @@ export default async function SignInPage({
         Open your business workspace: your clients, quotes and invoices.
       </p>
 
+      {sp.reset === "1" ? (
+        <div className="banner banner-success">
+          Your password was changed. Sign in with your new password.
+        </div>
+      ) : null}
       {error ? <div className="banner banner-error">{error}</div> : null}
 
       <form action={signIn} className="auth-form">
@@ -60,6 +65,10 @@ export default async function SignInPage({
           Sign in
         </button>
       </form>
+
+      <p className="auth-forgot">
+        <Link href="/forgot">Forgot your password?</Link>
+      </p>
 
       <div className="auth-demo">
         <div className="auth-demo-title">Try the demo workspace</div>

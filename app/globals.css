@@ -1707,6 +1707,22 @@ textarea {
   text-decoration: underline;
 }
 
+.auth-forgot {
+  margin-top: 12px;
+  text-align: right;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.auth-forgot a {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.auth-forgot a:hover {
+  text-decoration: underline;
+}
+
 .sidebar-foot-user {
   font-size: 12px;
   color: #94a3b8;

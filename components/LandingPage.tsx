@@ -54,8 +54,8 @@ export function LandingPage({ plans }: { plans: Plan[] }) {
         <div className="card landing-feature">
           <h2>Invoices</h2>
           <p>
-            See what is unpaid and overdue at a glance. Print or save any quote
-            and invoice as a PDF, and copy a ready-made reminder message.
+            See what is unpaid and overdue at a glance. Send quotes, invoices
+            and reminders by email, or print and save any document as a PDF.
           </p>
         </div>
       </section>

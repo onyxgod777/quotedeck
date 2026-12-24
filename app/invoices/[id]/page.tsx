@@ -5,7 +5,11 @@ import { PageHead } from "@/components/PageHead";
 import { PrintButton } from "@/components/PrintButton";
 import { RemindDialog } from "@/components/RemindDialog";
 import { StatusPill } from "@/components/StatusPill";
-import { deleteInvoice, setInvoiceStatus } from "@/lib/actions";
+import {
+  deleteInvoice,
+  emailInvoice,
+  setInvoiceStatus,
+} from "@/lib/actions";
 import {
   calcTotals,
   daysFromToday,
@@ -20,13 +24,14 @@ import {
   todayISO,
 } from "@/lib/calc";
 import { requireData } from "@/lib/auth";
+import { isEmailConfigured } from "@/lib/email";
 
 export default async function InvoiceDetailPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string }>;
+  searchParams: Promise<{ created?: string; sent?: string; error?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -50,6 +55,8 @@ export default async function InvoiceDetailPage({
     .filter((line) => line !== "")
     .join("\n");
   const totalText = formatMoney(totals.total, s.currency);
+  const mailReady = isEmailConfigured();
+  const canEmail = Boolean(client?.email) && mailReady;
 
   return (
     <>
@@ -68,10 +75,21 @@ export default async function InvoiceDetailPage({
             >
               Edit
             </Link>
+            {canEmail ? (
+              <form action={emailInvoice}>
+                <input type="hidden" name="id" value={invoice.id} />
+                <button type="submit" className="btn btn-primary">
+                  Send by email
+                </button>
+              </form>
+            ) : null}
             <form action={setInvoiceStatus}>
               <input type="hidden" name="id" value={invoice.id} />
               <input type="hidden" name="status" value="sent" />
-              <button type="submit" className="btn btn-primary">
+              <button
+                type="submit"
+                className={`btn ${canEmail ? "btn-secondary" : "btn-primary"}`}
+              >
                 Mark as sent
               </button>
             </form>
@@ -80,6 +98,14 @@ export default async function InvoiceDetailPage({
 
         {status === "sent" || status === "overdue" ? (
           <>
+            {canEmail ? (
+              <form action={emailInvoice}>
+                <input type="hidden" name="id" value={invoice.id} />
+                <button type="submit" className="btn btn-secondary">
+                  Send by email
+                </button>
+              </form>
+            ) : null}
             <RemindDialog
               invoiceId={invoice.id}
               clientId={invoice.clientId}
@@ -90,6 +116,7 @@ export default async function InvoiceDetailPage({
               amount={totalText}
               dueDate={formatDate(invoice.dueDate)}
               daysOverdue={status === "overdue" ? overdueDays : null}
+              mailConfigured={mailReady}
             />
             <form action={setInvoiceStatus}>
               <input type="hidden" name="id" value={invoice.id} />
@@ -119,6 +146,28 @@ export default async function InvoiceDetailPage({
           Invoice {invoice.number} was created from{" "}
           {quote ? `quote ${quote.number}` : "a quote"}. Check it, then mark it
           as sent.
+        </div>
+      ) : null}
+
+      {sp.sent === "email" ? (
+        <div className="banner banner-success no-print">
+          Invoice {invoice.number} was emailed to{" "}
+          {client?.email ?? "the client"}.
+        </div>
+      ) : null}
+
+      {sp.error === "email" ? (
+        <div className="banner banner-error no-print">
+          This client has no email address yet.{" "}
+          <Link href={`/clients/${invoice.clientId}`}>Add an email</Link> to
+          send the invoice.
+        </div>
+      ) : null}
+
+      {sp.error === "mail" ? (
+        <div className="banner banner-error no-print">
+          The email could not be sent. Check the email settings, then try
+          again.
         </div>
       ) : null}
 

@@ -267,6 +267,71 @@ export async function deleteSessionRow(id: string): Promise<void> {
   await query(`DELETE FROM sessions WHERE id = $1`, [id]);
 }
 
+/* ----------------------------- Password resets ----------------------------- */
+
+export interface PasswordReset {
+  id: string;
+  userId: string;
+  expiresAt: string;
+  usedAt: string | null;
+}
+
+/** Stores a new reset link hash and drops older unused links of the user. */
+export async function createPasswordReset(reset: {
+  id: string;
+  userId: string;
+  createdAt: string;
+  expiresAt: string;
+}): Promise<void> {
+  await query(`DELETE FROM password_resets WHERE expires_at <= now()`);
+  await query(
+    `DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL`,
+    [reset.userId]
+  );
+  await query(
+    `INSERT INTO password_resets (id, user_id, created_at, expires_at)
+     VALUES ($1, $2, $3, $4)`,
+    [reset.id, reset.userId, reset.createdAt, reset.expiresAt]
+  );
+}
+
+export async function findPasswordReset(
+  id: string
+): Promise<PasswordReset | null> {
+  const rows = await query<PasswordReset>(
+    `SELECT id, user_id AS "userId", expires_at AS "expiresAt", used_at AS "usedAt"
+     FROM password_resets WHERE id = $1`,
+    [id]
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * Uses a reset link once: sets the new password and signs the user out
+ * everywhere. Returns false when the link is missing, used or expired.
+ */
+export async function consumePasswordReset(
+  id: string,
+  passwordHash: string
+): Promise<boolean> {
+  return withTx(async (client) => {
+    const result = await client.query<{ userId: string }>(
+      `UPDATE password_resets SET used_at = now()
+       WHERE id = $1 AND used_at IS NULL AND expires_at > now()
+       RETURNING user_id AS "userId"`,
+      [id]
+    );
+    const row = result.rows[0];
+    if (!row) return false;
+    await client.query(`UPDATE users SET password_hash = $2 WHERE id = $1`, [
+      row.userId,
+      passwordHash,
+    ]);
+    await client.query(`DELETE FROM sessions WHERE user_id = $1`, [row.userId]);
+    return true;
+  });
+}
+
 export async function findAuthBySession(
   sessionId: string
 ): Promise<{ user: User; workspace: Workspace } | null> {

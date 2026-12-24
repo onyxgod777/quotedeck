@@ -7,6 +7,7 @@ import { StatusPill } from "@/components/StatusPill";
 import {
   convertQuoteToInvoice,
   deleteQuote,
+  emailQuote,
   setQuoteStatus,
 } from "@/lib/actions";
 import {
@@ -20,13 +21,14 @@ import {
   todayISO,
 } from "@/lib/calc";
 import { requireData } from "@/lib/auth";
+import { isEmailConfigured } from "@/lib/email";
 
 export default async function QuoteDetailPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; sent?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -45,6 +47,7 @@ export default async function QuoteDetailPage({
   const canEdit = status === "draft" || status === "sent";
   const canDelete =
     !invoice && (status === "draft" || status === "declined");
+  const canEmail = Boolean(client?.email) && isEmailConfigured();
   const contactLines = [s.address, s.email, s.phone]
     .filter((line) => line !== "")
     .join("\n");
@@ -58,11 +61,29 @@ export default async function QuoteDetailPage({
       </div>
 
       <PageHead title={`Quote ${quote.number}`}>
+        {canEmail &&
+        (status === "draft" || status === "sent" || status === "expired") ? (
+          <form action={emailQuote}>
+            <input type="hidden" name="id" value={quote.id} />
+            <button
+              type="submit"
+              className={`btn ${
+                status === "draft" ? "btn-primary" : "btn-secondary"
+              }`}
+            >
+              Send by email
+            </button>
+          </form>
+        ) : null}
+
         {status === "draft" ? (
           <form action={setQuoteStatus}>
             <input type="hidden" name="id" value={quote.id} />
             <input type="hidden" name="status" value="sent" />
-            <button type="submit" className="btn btn-primary">
+            <button
+              type="submit"
+              className={`btn ${canEmail ? "btn-secondary" : "btn-primary"}`}
+            >
               Mark as sent
             </button>
           </form>
@@ -120,6 +141,27 @@ export default async function QuoteDetailPage({
 
         <PrintButton />
       </PageHead>
+
+      {sp.sent === "email" ? (
+        <div className="banner banner-success no-print">
+          Quote {quote.number} was emailed to {client?.email ?? "the client"}.
+        </div>
+      ) : null}
+
+      {sp.error === "email" ? (
+        <div className="banner banner-error no-print">
+          This client has no email address yet.{" "}
+          <Link href={`/clients/${quote.clientId}`}>Add an email</Link> to send
+          the quote.
+        </div>
+      ) : null}
+
+      {sp.error === "mail" ? (
+        <div className="banner banner-error no-print">
+          The email could not be sent. Check the email settings, then try
+          again.
+        </div>
+      ) : null}
 
       {sp.error === "limit" ? (
         <div className="banner banner-error no-print">

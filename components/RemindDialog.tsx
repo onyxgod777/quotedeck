@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { remindInvoice } from "@/lib/actions";
+import { remindInvoice, sendInvoiceReminder } from "@/lib/actions";
 
 export function RemindDialog({
   invoiceId,
@@ -15,6 +15,7 @@ export function RemindDialog({
   amount,
   dueDate,
   daysOverdue,
+  mailConfigured,
 }: {
   invoiceId: string;
   clientId: string;
@@ -25,11 +26,17 @@ export function RemindDialog({
   amount: string;
   dueDate: string;
   daysOverdue: number | null;
+  mailConfigured: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   const overdueText =
     daysOverdue && daysOverdue > 0
@@ -53,6 +60,7 @@ export function RemindDialog({
   async function handleCopy() {
     try {
       setBusy(true);
+      setResult(null);
       await navigator.clipboard.writeText(`${subject}\n\n${body}`);
       await logReminder();
       setCopied(true);
@@ -60,6 +68,39 @@ export function RemindDialog({
       setCopied(false);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleSend() {
+    if (!clientEmail) return;
+    try {
+      setSending(true);
+      setCopied(false);
+      setResult(null);
+      const formData = new FormData();
+      formData.set("id", invoiceId);
+      formData.set("subject", subject);
+      formData.set("body", body);
+      const res = await sendInvoiceReminder(formData);
+      if (res.ok) {
+        setResult({
+          kind: "ok",
+          text: `Email sent to ${clientEmail}. The reminder is logged on this invoice.`,
+        });
+        router.refresh();
+      } else {
+        setResult({
+          kind: "err",
+          text: res.error || "The email could not be sent. Please try again.",
+        });
+      }
+    } catch {
+      setResult({
+        kind: "err",
+        text: "The email could not be sent. Please try again.",
+      });
+    } finally {
+      setSending(false);
     }
   }
 
@@ -72,6 +113,7 @@ export function RemindDialog({
         className="btn btn-secondary"
         onClick={() => {
           setCopied(false);
+          setResult(null);
           setOpen(true);
         }}
       >
@@ -102,13 +144,18 @@ export function RemindDialog({
               </button>
             </div>
             <p className="modal-note">
-              Check the message. Then copy it, or open it in your email app.
-              QuoteDeck records the reminder on this invoice.
+              Check the message. Send it by email, copy it, or open it in your
+              email app. QuoteDeck records the reminder on this invoice.
             </p>
             {!clientEmail ? (
               <div className="banner banner-warn">
                 This client has no email address yet.{" "}
                 <Link href={`/clients/${clientId}`}>Add an email</Link> to open
+                the message in your email app.
+              </div>
+            ) : !mailConfigured ? (
+              <div className="banner banner-warn">
+                Sending email is not set up on this site yet. Use copy or open
                 the message in your email app.
               </div>
             ) : null}
@@ -117,7 +164,10 @@ export function RemindDialog({
               <input
                 className="input"
                 value={subject}
-                onChange={(event) => setSubject(event.target.value)}
+                onChange={(event) => {
+                  setSubject(event.target.value);
+                  setResult(null);
+                }}
               />
             </label>
             <label className="field">
@@ -126,7 +176,10 @@ export function RemindDialog({
                 className="textarea"
                 rows={9}
                 value={body}
-                onChange={(event) => setBody(event.target.value)}
+                onChange={(event) => {
+                  setBody(event.target.value);
+                  setResult(null);
+                }}
               />
             </label>
             {copied ? (
@@ -134,18 +187,29 @@ export function RemindDialog({
                 Message copied and reminder logged.
               </div>
             ) : null}
+            {result ? (
+              <div
+                className={`banner ${
+                  result.kind === "ok" ? "banner-success" : "banner-error"
+                }`}
+              >
+                {result.text}
+              </div>
+            ) : null}
             <div className="modal-actions">
               <button
                 type="button"
                 className="btn btn-secondary"
                 onClick={handleCopy}
-                disabled={busy}
+                disabled={busy || sending}
               >
                 {busy ? "Working…" : "Copy message"}
               </button>
               {clientEmail ? (
                 <a
-                  className="btn btn-primary"
+                  className={`btn ${
+                    mailConfigured ? "btn-secondary" : "btn-primary"
+                  }`}
                   href={mailtoHref}
                   onClick={(event) => {
                     event.preventDefault();
@@ -157,6 +221,16 @@ export function RemindDialog({
                 >
                   Open in email app
                 </a>
+              ) : null}
+              {clientEmail && mailConfigured ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleSend}
+                  disabled={sending || busy}
+                >
+                  {sending ? "Sending…" : "Send email"}
+                </button>
               ) : null}
             </div>
           </div>

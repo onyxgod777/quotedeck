@@ -65,6 +65,10 @@ export default function PrivacyPage() {
             and stores the database;
           </li>
           <li>
+            <strong>Resend</strong>, our email provider, to send quotes,
+            invoices, reminders and password reset emails;
+          </li>
+          <li>
             others, if the law requires it or if it is needed to protect the
             service or its users.
           </li>

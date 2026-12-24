@@ -4,13 +4,22 @@ import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { endSession, startSession } from "./auth";
+import { getOrigin } from "./billing";
 import {
+  consumePasswordReset,
+  createPasswordReset,
   createUserWithWorkspace,
   defaultSettings,
   findUserByEmail,
 } from "./db";
 import type { User, Workspace } from "./db";
-import { hashPassword, verifyPassword } from "./password";
+import { isEmailConfigured, sendEmail } from "./email";
+import { buildPasswordResetEmail } from "./email-templates";
+import {
+  hashPassword,
+  hashResetToken,
+  verifyPassword,
+} from "./password";
 
 function str(fd: FormData, key: string): string {
   return String(fd.get(key) ?? "").trim();
@@ -88,4 +97,63 @@ export async function signOut(): Promise<void> {
   await endSession();
   revalidatePath("/", "layout");
   redirect("/signin");
+}
+
+/* ------------------------------ Password reset ------------------------------ */
+
+const RESET_MINUTES = 30;
+
+/** Emails a one-time reset link. Always answers the same way for any email. */
+export async function requestPasswordReset(formData: FormData): Promise<void> {
+  const email = str(formData, "email").toLowerCase().slice(0, 160);
+  if (!EMAIL_RE.test(email)) redirect("/forgot?error=email");
+  if (!isEmailConfigured()) redirect("/forgot?error=config");
+
+  const user = await findUserByEmail(email);
+  if (user) {
+    const token = crypto.randomBytes(32).toString("hex");
+    const now = Date.now();
+    await createPasswordReset({
+      id: hashResetToken(token),
+      userId: user.id,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + RESET_MINUTES * 60000).toISOString(),
+    });
+
+    const origin = await getOrigin();
+    const resetUrl = `${origin}/reset?token=${token}`;
+    const message = buildPasswordResetEmail({
+      name: user.name,
+      email: user.email,
+      resetUrl,
+    });
+    const sent = await sendEmail({
+      to: user.email,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    });
+    if (!sent.ok) redirect("/forgot?error=send");
+  }
+
+  redirect("/forgot?sent=1");
+}
+
+export async function resetPassword(formData: FormData): Promise<void> {
+  const token = str(formData, "token");
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  const tokenParam = `token=${encodeURIComponent(token)}`;
+
+  if (!token) redirect("/reset?error=invalid");
+  if (password.length < 8) redirect(`/reset?${tokenParam}&error=short`);
+  if (password !== confirm) redirect(`/reset?${tokenParam}&error=match`);
+
+  const ok = await consumePasswordReset(
+    hashResetToken(token),
+    hashPassword(password)
+  );
+  if (!ok) redirect("/reset?error=invalid");
+
+  redirect("/signin?reset=1");
 }
