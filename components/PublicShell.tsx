@@ -4,9 +4,19 @@ import { BrandMark } from "./BrandMark";
 import { getAuth } from "@/lib/auth";
 import { SITE_NAME } from "@/lib/site";
 
-/** Page frame for public pages: brand header, content, legal footer links. */
-export async function PublicShell({ children }: { children: ReactNode }) {
-  const auth = await getAuth();
+/**
+ * Page frame for public pages: brand header, content, legal footer links.
+ * Set hideAccountNav to hide the Sign in and Create workspace buttons
+ * (for example on a client's invoice page).
+ */
+export async function PublicShell({
+  children,
+  hideAccountNav = false,
+}: {
+  children: ReactNode;
+  hideAccountNav?: boolean;
+}) {
+  const auth = hideAccountNav ? null : await getAuth();
 
   return (
     <div className="public">
@@ -16,22 +26,24 @@ export async function PublicShell({ children }: { children: ReactNode }) {
             <BrandMark />
             <span>{SITE_NAME}</span>
           </Link>
-          <nav className="public-nav" aria-label="Account">
-            {auth ? (
-              <Link className="btn btn-primary btn-sm" href="/">
-                Open workspace
-              </Link>
-            ) : (
-              <>
-                <Link className="btn btn-ghost btn-sm" href="/signin">
-                  Sign in
+          {hideAccountNav ? null : (
+            <nav className="public-nav" aria-label="Account">
+              {auth ? (
+                <Link className="btn btn-primary btn-sm" href="/">
+                  Open workspace
                 </Link>
-                <Link className="btn btn-primary btn-sm" href="/signup">
-                  Create workspace
-                </Link>
-              </>
-            )}
-          </nav>
+              ) : (
+                <>
+                  <Link className="btn btn-ghost btn-sm" href="/signin">
+                    Sign in
+                  </Link>
+                  <Link className="btn btn-primary btn-sm" href="/signup">
+                    Create workspace
+                  </Link>
+                </>
+              )}
+            </nav>
+          )}
         </div>
       </header>
 

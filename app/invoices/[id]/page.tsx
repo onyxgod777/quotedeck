@@ -25,6 +25,7 @@ import {
 } from "@/lib/calc";
 import { requireData } from "@/lib/auth";
 import {
+  getOrigin,
   isStripeConfigured,
   syncInvoiceCheckoutSession,
 } from "@/lib/billing";
@@ -83,6 +84,10 @@ export default async function InvoiceDetailPage({
   const mailReady = isEmailConfigured();
   const canEmail = Boolean(client?.email) && mailReady;
   const canPay = isStripeConfigured() && totals.total > 0;
+  const payUrl =
+    canPay && invoice.payToken
+      ? `${await getOrigin()}/pay/${invoice.payToken}`
+      : "";
 
   return (
     <>
@@ -151,6 +156,7 @@ export default async function InvoiceDetailPage({
               dueDate={formatDate(invoice.dueDate)}
               daysOverdue={status === "overdue" ? overdueDays : null}
               mailConfigured={mailReady}
+              payUrl={payUrl}
             />
             <form action={setInvoiceStatus}>
               <input type="hidden" name="id" value={invoice.id} />

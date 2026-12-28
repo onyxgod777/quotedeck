@@ -391,8 +391,17 @@ export async function sendInvoiceReminder(
   const subject =
     str(formData, "subject").slice(0, 200) ||
     `Payment reminder: invoice ${invoice.number} from ${workspace.settings.businessName}`;
-  const body = String(formData.get("body") ?? "").trim().slice(0, 5000);
+  let body = String(formData.get("body") ?? "").trim().slice(0, 5000);
   if (!body) return { ok: false, error: "Write a message before you send it." };
+
+  // Every reminder offers the public pay link, even if the text was edited.
+  const payUrl =
+    isStripeConfigured() && invoice.payToken
+      ? `${await getOrigin()}/pay/${invoice.payToken}`
+      : "";
+  if (payUrl && !body.includes(payUrl)) {
+    body = `${body}\n\nPay online: ${payUrl}`;
+  }
 
   const result = await sendEmail({
     to: client.email,

@@ -16,6 +16,7 @@ export function RemindDialog({
   dueDate,
   daysOverdue,
   mailConfigured,
+  payUrl,
 }: {
   invoiceId: string;
   clientId: string;
@@ -27,6 +28,7 @@ export function RemindDialog({
   dueDate: string;
   daysOverdue: number | null;
   mailConfigured: boolean;
+  payUrl?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -47,7 +49,9 @@ export function RemindDialog({
     `Payment reminder: invoice ${number} from ${businessName}`
   );
   const [body, setBody] = useState(
-    `Hi ${clientName},\n\nThis is a friendly reminder about invoice ${number} for ${amount}. The payment ${overdueText}.\n\nPlease let us know if you have any questions about this invoice. If you have already sent payment, please ignore this message.\n\nThank you,\n${businessName}`
+    `Hi ${clientName},\n\nThis is a friendly reminder about invoice ${number} for ${amount}. The payment ${overdueText}.${
+      payUrl ? `\n\nPay online: ${payUrl}` : ""
+    }\n\nPlease let us know if you have any questions about this invoice. If you have already sent payment, please ignore this message.\n\nThank you,\n${businessName}`
   );
 
   async function logReminder() {

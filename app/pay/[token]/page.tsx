@@ -73,7 +73,7 @@ export default async function PayInvoicePage({
     : settings.businessName;
 
   return (
-    <PublicShell>
+    <PublicShell hideAccountNav>
       <div className="pay-wrap">
         {sp.paid === "1" && invoice.status === "paid" ? (
           <div className="banner banner-success">
