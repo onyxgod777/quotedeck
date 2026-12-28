@@ -176,16 +176,21 @@ export function buildQuoteEmail(
 export function buildInvoiceEmail(
   invoice: Invoice,
   client: Client,
-  settings: Settings
+  settings: Settings,
+  payUrl?: string
 ): EmailContent {
   const currency = settings.currency;
   const totals = calcTotals(invoice.items, invoice.taxRate);
   const totalText = formatMoney(totals.total, currency);
   const contact = contactLines(settings);
   const dueText = formatDate(invoice.dueDate);
+  const payLink =
+    payUrl && invoice.status !== "paid" && totals.total > 0 ? payUrl : "";
   const subject = `Invoice ${invoice.number} from ${settings.businessName} — ${totalText} due ${dueText}`;
   const intro = `${settings.businessName} sent you invoice ${invoice.number} for ${totalText}. Payment is due on ${dueText}.`;
-  const closing = `If you have a question about this invoice, reply to this email or contact ${settings.businessName}.`;
+  const closing = payLink
+    ? `You can pay this invoice online with the button above. If you have a question, reply to this email or contact ${settings.businessName}.`
+    : `If you have a question about this invoice, reply to this email or contact ${settings.businessName}.`;
 
   const lines = [
     `Hi ${client.name},`,
@@ -207,6 +212,7 @@ export function buildInvoiceEmail(
     "",
     totalsText(totals, invoice.taxRate, currency)
   );
+  if (payLink) lines.push("", `Pay online: ${payLink}`);
   if (invoice.notes) lines.push("", `Notes:\n${invoice.notes}`);
   if (invoice.terms) lines.push("", `Payment terms:\n${invoice.terms}`);
   lines.push("", closing);
@@ -230,6 +236,18 @@ export function buildInvoiceEmail(
   }</p>
     ${itemsHtml(invoice.items, currency)}
     ${totalsHtml(totals, invoice.taxRate, currency)}
+    ${
+      payLink
+        ? `<p style="margin:18px 0 0"><a href="${escapeHtml(
+            payLink
+          )}" style="display:inline-block;background:#14213d;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 18px;border-radius:9px">Pay ${escapeHtml(
+            totalText
+          )} online</a></p>
+    <p style="margin:8px 0 0;font-size:13px;color:#667085">Or copy this link into your browser:<br /><span style="word-break:break-all">${escapeHtml(
+      payLink
+    )}</span></p>`
+        : ""
+    }
     ${invoice.notes ? textBlock("Notes", invoice.notes) : ""}
     ${invoice.terms ? textBlock("Payment terms", invoice.terms) : ""}
     <p style="margin:18px 0 0">${escapeHtml(closing)}</p>

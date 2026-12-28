@@ -58,6 +58,7 @@ export interface Invoice {
   paidAt: string | null;
   lastReminderAt: string | null;
   stripePaymentIntentId: string | null;
+  payToken: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -219,7 +220,7 @@ const WORKSPACE_COLUMNS = `id, owner_id AS "ownerId", name, settings, plan_id AS
 const SESSION_COLUMNS = `id, user_id AS "userId", created_at AS "createdAt", expires_at AS "expiresAt"`;
 const CLIENT_COLUMNS = `id, workspace_id AS "workspaceId", name, company, email, phone, address, created_at AS "createdAt"`;
 const QUOTE_COLUMNS = `id, workspace_id AS "workspaceId", number, client_id AS "clientId", issue_date AS "issueDate", expiry_date AS "expiryDate", status, items, tax_rate AS "taxRate", notes, terms, invoice_id AS "invoiceId", created_at AS "createdAt", updated_at AS "updatedAt"`;
-const INVOICE_COLUMNS = `id, workspace_id AS "workspaceId", number, client_id AS "clientId", quote_id AS "quoteId", issue_date AS "issueDate", due_date AS "dueDate", status, items, tax_rate AS "taxRate", notes, terms, paid_at AS "paidAt", last_reminder_at AS "lastReminderAt", stripe_payment_intent_id AS "stripePaymentIntentId", created_at AS "createdAt", updated_at AS "updatedAt"`;
+const INVOICE_COLUMNS = `id, workspace_id AS "workspaceId", number, client_id AS "clientId", quote_id AS "quoteId", issue_date AS "issueDate", due_date AS "dueDate", status, items, tax_rate AS "taxRate", notes, terms, paid_at AS "paidAt", last_reminder_at AS "lastReminderAt", stripe_payment_intent_id AS "stripePaymentIntentId", pay_token AS "payToken", created_at AS "createdAt", updated_at AS "updatedAt"`;
 
 /* ----------------------------- Users and sessions ---------------------------- */
 
@@ -684,8 +685,8 @@ export async function convertQuote(
     await client.query(
       `INSERT INTO invoices
          (id, workspace_id, number, client_id, quote_id, issue_date, due_date,
-          status, items, tax_rate, notes, terms, paid_at, last_reminder_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'draft', $8::jsonb, $9, $10, $11, NULL, NULL)`,
+          status, items, tax_rate, notes, terms, paid_at, last_reminder_at, pay_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'draft', $8::jsonb, $9, $10, $11, NULL, NULL, $12)`,
       [
         invoiceId,
         workspaceId,
@@ -698,6 +699,7 @@ export async function convertQuote(
         quote.taxRate,
         quote.notes,
         quote.terms,
+        crypto.randomBytes(16).toString("hex"),
       ]
     );
 
@@ -750,8 +752,8 @@ export async function insertInvoice(
     const result = await client.query(
       `INSERT INTO invoices
          (id, workspace_id, number, client_id, quote_id, issue_date, due_date,
-          status, items, tax_rate, notes, terms, paid_at, last_reminder_at)
-       VALUES ($1, $2, $3, $4, NULL, $5, $6, 'draft', $7::jsonb, $8, $9, $10, NULL, NULL)
+          status, items, tax_rate, notes, terms, paid_at, last_reminder_at, pay_token)
+       VALUES ($1, $2, $3, $4, NULL, $5, $6, 'draft', $7::jsonb, $8, $9, $10, NULL, NULL, $11)
        RETURNING ${INVOICE_COLUMNS}`,
       [
         crypto.randomUUID(),
@@ -764,6 +766,7 @@ export async function insertInvoice(
         data.taxRate,
         data.notes,
         data.terms,
+        crypto.randomBytes(16).toString("hex"),
       ]
     );
     return result.rows[0] as Invoice;
@@ -851,6 +854,43 @@ export async function deleteInvoiceRow(
     id,
     workspaceId,
   ]);
+}
+
+export interface PublicInvoice {
+  invoice: Invoice;
+  settings: Settings;
+  client: Client | null;
+}
+
+/** Finds a non-draft invoice by its secret pay-link token. */
+export async function getPublicInvoice(
+  token: string
+): Promise<PublicInvoice | null> {
+  if (!/^[a-f0-9]{32}$/.test(token)) return null;
+  const invoices = await query<Invoice>(
+    `SELECT ${INVOICE_COLUMNS} FROM invoices
+     WHERE pay_token = $1 AND status <> 'draft'`,
+    [token]
+  );
+  const invoice = invoices[0];
+  if (!invoice) return null;
+
+  const workspaces = await query<{ settings: Settings }>(
+    `SELECT settings FROM workspaces WHERE id = $1`,
+    [invoice.workspaceId]
+  );
+  if (!workspaces[0]) return null;
+
+  const clients = await query<Client>(
+    `SELECT ${CLIENT_COLUMNS} FROM clients
+     WHERE id = $1 AND workspace_id = $2`,
+    [invoice.clientId, invoice.workspaceId]
+  );
+  return {
+    invoice,
+    settings: workspaces[0].settings,
+    client: clients[0] ?? null,
+  };
 }
 
 /* ---------------------------------- Billing --------------------------------- */

@@ -2054,3 +2054,29 @@ textarea {
     print-color-adjust: exact;
   }
 }
+
+/* Public invoice pay page */
+.pay-wrap {
+  max-width: 780px;
+  margin: 0 auto;
+}
+.pay-action {
+  margin: 16px 0 0;
+}
+.pay-action .btn {
+  width: 100%;
+  justify-content: center;
+  padding: 12px 18px;
+  font-size: 15px;
+}
+.pay-help {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: #667085;
+}
+.pay-foot {
+  margin: 18px 0 0;
+  font-size: 13px;
+  color: #667085;
+  text-align: center;
+}

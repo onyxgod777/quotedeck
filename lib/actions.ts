@@ -28,7 +28,9 @@ import type { InvoiceStatus, Quote, QuoteStatus } from "./db";
 import {
   clientLimitReached,
   documentLimitReached,
+  getOrigin,
   getPlanWithUsage,
+  isStripeConfigured,
 } from "./billing";
 import { CURRENCIES, addDays, round2, todayISO } from "./calc";
 import { sendEmail, textToEmailHtml } from "./email";
@@ -335,7 +337,16 @@ export async function emailInvoice(formData: FormData): Promise<void> {
   const client = await getClient(workspace.id, invoice.clientId);
   if (!client?.email) redirect(`/invoices/${id}?error=email`);
 
-  const message = buildInvoiceEmail(invoice, client, workspace.settings);
+  const payUrl =
+    isStripeConfigured() && invoice.payToken
+      ? `${await getOrigin()}/pay/${invoice.payToken}`
+      : undefined;
+  const message = buildInvoiceEmail(
+    invoice,
+    client,
+    workspace.settings,
+    payUrl
+  );
   const result = await sendEmail({
     to: client.email,
     subject: message.subject,

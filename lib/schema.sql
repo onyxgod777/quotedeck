@@ -113,13 +113,19 @@ CREATE TABLE IF NOT EXISTS invoices (
   paid_at text,
   last_reminder_at timestamptz,
   stripe_payment_intent_id text,
+  pay_token text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, number)
 );
 
--- Column added for online invoice payments on databases that already existed.
+-- Columns added for online invoice payments on databases that already existed.
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS stripe_payment_intent_id text;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS pay_token text;
+UPDATE invoices
+   SET pay_token = md5(random()::text || id || clock_timestamp()::text)
+ WHERE pay_token IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS invoices_pay_token_idx ON invoices (pay_token);
 
 CREATE INDEX IF NOT EXISTS invoices_workspace_id_idx ON invoices (workspace_id);
 CREATE INDEX IF NOT EXISTS invoices_client_id_idx ON invoices (client_id);

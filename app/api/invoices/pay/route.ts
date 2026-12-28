@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAuth } from "@/lib/auth";
-import { getOrigin, getStripe } from "@/lib/billing";
-import { calcTotals, round2 } from "@/lib/calc";
+import { createInvoiceCheckoutSession, getOrigin } from "@/lib/billing";
 import { getClient, getInvoice } from "@/lib/db";
 
-/** Starts a Stripe Checkout payment for a sent invoice. */
+/** Starts a Stripe Checkout payment for a sent invoice (signed-in owner). */
 export async function POST(request: Request) {
   const origin = await getOrigin();
   const auth = await getAuth();
@@ -26,45 +25,18 @@ export async function POST(request: Request) {
   // Only a sent invoice (including one shown as overdue) can be paid online.
   if (invoice.status !== "sent") return NextResponse.redirect(back, 303);
 
-  const { total } = calcTotals(invoice.items, invoice.taxRate);
-  const amount = Math.round(round2(total) * 100);
-  if (amount <= 0) return fail();
-
-  const stripe = getStripe();
-  if (!stripe) return fail();
-
   const client = await getClient(auth.workspace.id, invoice.clientId);
   const settings = auth.workspace.settings;
-
-  try {
-    const metadata = {
-      workspaceId: auth.workspace.id,
-      invoiceId: invoice.id,
-    };
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      line_items: [
-        {
-          price_data: {
-            currency: settings.currency.toLowerCase(),
-            product_data: {
-              name: `Invoice ${invoice.number} — ${settings.businessName}`,
-            },
-            unit_amount: amount,
-          },
-          quantity: 1,
-        },
-      ],
-      success_url: `${origin}/invoices/${invoice.id}?paid=1&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/invoices/${invoice.id}?canceled=1`,
-      ...(client?.email ? { customer_email: client.email } : {}),
-      metadata,
-      payment_intent_data: { metadata },
-    });
-    if (session.url) return NextResponse.redirect(session.url, 303);
-  } catch (err) {
-    console.error("Stripe invoice checkout error:", (err as Error).message);
-  }
+  const url = await createInvoiceCheckoutSession({
+    workspaceId: auth.workspace.id,
+    invoice,
+    businessName: settings.businessName,
+    currency: settings.currency,
+    clientEmail: client?.email || undefined,
+    successUrl: `${origin}/invoices/${invoice.id}?paid=1&session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: `${origin}/invoices/${invoice.id}?canceled=1`,
+  });
+  if (url) return NextResponse.redirect(url, 303);
 
   return fail();
 }

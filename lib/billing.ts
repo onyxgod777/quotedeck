@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { headers } from "next/headers";
+import { calcTotals, round2 } from "./calc";
 import {
   getPlan,
   getPlanByStripePrice,
@@ -7,6 +8,7 @@ import {
   markInvoicePaidByStripe,
   updateWorkspaceBilling,
   type BillingPatch,
+  type Invoice,
   type Plan,
   type Workspace,
 } from "./db";
@@ -196,6 +198,55 @@ export async function reconcileWorkspacePlan(
 }
 
 /* ----------------------------- Invoice payments ----------------------------- */
+
+/** Starts a Stripe Checkout payment for an invoice and returns its URL. */
+export async function createInvoiceCheckoutSession(input: {
+  workspaceId: string;
+  invoice: Invoice;
+  businessName: string;
+  currency: string;
+  clientEmail?: string;
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<string | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+
+  const { total } = calcTotals(input.invoice.items, input.invoice.taxRate);
+  const amount = Math.round(round2(total) * 100);
+  if (amount <= 0) return null;
+
+  const metadata = {
+    workspaceId: input.workspaceId,
+    invoiceId: input.invoice.id,
+  };
+  try {
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      line_items: [
+        {
+          price_data: {
+            currency: input.currency.toLowerCase(),
+            product_data: {
+              name: `Invoice ${input.invoice.number} — ${input.businessName}`,
+            },
+            unit_amount: amount,
+          },
+          quantity: 1,
+        },
+      ],
+      success_url: input.successUrl,
+      cancel_url: input.cancelUrl,
+      ...(input.clientEmail ? { customer_email: input.clientEmail } : {}),
+      metadata,
+      payment_intent_data: { metadata },
+    });
+    return session.url ?? null;
+  } catch (err) {
+    console.error("Stripe invoice checkout error:", (err as Error).message);
+    return null;
+  }
+}
 
 /**
  * Marks an invoice paid for a finished Checkout Session in payment mode.
