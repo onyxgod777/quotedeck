@@ -57,6 +57,7 @@ export interface Invoice {
   terms: string;
   paidAt: string | null;
   lastReminderAt: string | null;
+  stripePaymentIntentId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -218,7 +219,7 @@ const WORKSPACE_COLUMNS = `id, owner_id AS "ownerId", name, settings, plan_id AS
 const SESSION_COLUMNS = `id, user_id AS "userId", created_at AS "createdAt", expires_at AS "expiresAt"`;
 const CLIENT_COLUMNS = `id, workspace_id AS "workspaceId", name, company, email, phone, address, created_at AS "createdAt"`;
 const QUOTE_COLUMNS = `id, workspace_id AS "workspaceId", number, client_id AS "clientId", issue_date AS "issueDate", expiry_date AS "expiryDate", status, items, tax_rate AS "taxRate", notes, terms, invoice_id AS "invoiceId", created_at AS "createdAt", updated_at AS "updatedAt"`;
-const INVOICE_COLUMNS = `id, workspace_id AS "workspaceId", number, client_id AS "clientId", quote_id AS "quoteId", issue_date AS "issueDate", due_date AS "dueDate", status, items, tax_rate AS "taxRate", notes, terms, paid_at AS "paidAt", last_reminder_at AS "lastReminderAt", created_at AS "createdAt", updated_at AS "updatedAt"`;
+const INVOICE_COLUMNS = `id, workspace_id AS "workspaceId", number, client_id AS "clientId", quote_id AS "quoteId", issue_date AS "issueDate", due_date AS "dueDate", status, items, tax_rate AS "taxRate", notes, terms, paid_at AS "paidAt", last_reminder_at AS "lastReminderAt", stripe_payment_intent_id AS "stripePaymentIntentId", created_at AS "createdAt", updated_at AS "updatedAt"`;
 
 /* ----------------------------- Users and sessions ---------------------------- */
 
@@ -807,6 +808,24 @@ export async function updateInvoiceStatus(
      WHERE id = $1 AND workspace_id = $2
      RETURNING id`,
     [id, workspaceId, status, paidAt]
+  );
+  return rows.length > 0;
+}
+
+/** Marks a sent invoice paid after Stripe confirms the payment. */
+export async function markInvoicePaidByStripe(
+  workspaceId: string,
+  id: string,
+  paymentIntentId: string | null,
+  paidAt: string
+): Promise<boolean> {
+  const rows = await query<{ id: string }>(
+    `UPDATE invoices
+     SET status = 'paid', paid_at = COALESCE(paid_at, $4),
+         stripe_payment_intent_id = $3, updated_at = now()
+     WHERE id = $1 AND workspace_id = $2 AND status = 'sent'
+     RETURNING id`,
+    [id, workspaceId, paymentIntentId, paidAt]
   );
   return rows.length > 0;
 }

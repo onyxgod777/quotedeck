@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
-import { applySubscription, getStripe, getWebhookSecret } from "@/lib/billing";
+import {
+  applyInvoicePayment,
+  applySubscription,
+  getStripe,
+  getWebhookSecret,
+} from "@/lib/billing";
 import {
   findWorkspaceByStripeCustomer,
   findWorkspaceByStripeSubscription,
@@ -43,6 +48,11 @@ export async function POST(request: Request) {
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
+        // A finished invoice payment marks that invoice paid.
+        if (session.mode === "payment") {
+          await applyInvoicePayment(session);
+          break;
+        }
         const workspaceId =
           session.client_reference_id ?? session.metadata?.workspaceId;
         const subRef = session.subscription;

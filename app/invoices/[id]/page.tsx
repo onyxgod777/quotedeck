@@ -24,6 +24,11 @@ import {
   todayISO,
 } from "@/lib/calc";
 import { requireData } from "@/lib/auth";
+import {
+  isStripeConfigured,
+  syncInvoiceCheckoutSession,
+} from "@/lib/billing";
+import { getInvoice } from "@/lib/db";
 import { isEmailConfigured } from "@/lib/email";
 
 export default async function InvoiceDetailPage({
@@ -31,13 +36,33 @@ export default async function InvoiceDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string; sent?: string; error?: string }>;
+  searchParams: Promise<{
+    created?: string;
+    sent?: string;
+    error?: string;
+    paid?: string;
+    canceled?: string;
+    session_id?: string;
+  }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
   const db = await requireData();
-  const invoice = db.invoices.find((i) => i.id === id);
+  let invoice = db.invoices.find((i) => i.id === id);
   if (!invoice) notFound();
+
+  // If the payer is back from Stripe before the webhook arrives, confirm the
+  // payment here. The webhook still marks the invoice paid in every case.
+  if (sp.paid === "1" && sp.session_id && invoice.status !== "paid") {
+    const confirmed = await syncInvoiceCheckoutSession(
+      sp.session_id,
+      db.workspace.id,
+      invoice.id
+    );
+    if (confirmed) {
+      invoice = (await getInvoice(db.workspace.id, id)) ?? invoice;
+    }
+  }
 
   const today = todayISO();
   const s = db.settings;
@@ -57,6 +82,7 @@ export default async function InvoiceDetailPage({
   const totalText = formatMoney(totals.total, s.currency);
   const mailReady = isEmailConfigured();
   const canEmail = Boolean(client?.email) && mailReady;
+  const canPay = isStripeConfigured() && totals.total > 0;
 
   return (
     <>
@@ -98,6 +124,14 @@ export default async function InvoiceDetailPage({
 
         {status === "sent" || status === "overdue" ? (
           <>
+            {canPay ? (
+              <form action="/api/invoices/pay" method="post">
+                <input type="hidden" name="id" value={invoice.id} />
+                <button type="submit" className="btn btn-primary">
+                  Pay now
+                </button>
+              </form>
+            ) : null}
             {canEmail ? (
               <form action={emailInvoice}>
                 <input type="hidden" name="id" value={invoice.id} />
@@ -121,7 +155,10 @@ export default async function InvoiceDetailPage({
             <form action={setInvoiceStatus}>
               <input type="hidden" name="id" value={invoice.id} />
               <input type="hidden" name="status" value="paid" />
-              <button type="submit" className="btn btn-primary">
+              <button
+                type="submit"
+                className={`btn ${canPay ? "btn-secondary" : "btn-primary"}`}
+              >
                 Mark as paid
               </button>
             </form>
@@ -168,6 +205,32 @@ export default async function InvoiceDetailPage({
         <div className="banner banner-error no-print">
           The email could not be sent. Check the email settings, then try
           again.
+        </div>
+      ) : null}
+
+      {sp.paid === "1" && invoice.status === "paid" ? (
+        <div className="banner banner-success no-print">
+          Payment received. Invoice {invoice.number} is marked as paid.
+        </div>
+      ) : null}
+
+      {sp.paid === "1" && invoice.status !== "paid" ? (
+        <div className="banner banner-warn no-print">
+          Payment received. Stripe is still confirming it. Refresh this page
+          in a moment to see the invoice as paid.
+        </div>
+      ) : null}
+
+      {sp.canceled === "1" ? (
+        <div className="banner banner-warn no-print">
+          Payment was canceled. No money was taken.
+        </div>
+      ) : null}
+
+      {sp.error === "pay" ? (
+        <div className="banner banner-error no-print">
+          Online payment could not be started. Try again, or check the Stripe
+          settings.
         </div>
       ) : null}
 
@@ -319,7 +382,10 @@ export default async function InvoiceDetailPage({
 
         {invoice.status === "paid" ? (
           <div className="doc-paybox paybox-paid">
-            Paid in full on {formatDate(invoice.paidAt)}. Thank you!
+            {invoice.stripePaymentIntentId
+              ? "Paid online via Stripe"
+              : "Paid in full"}{" "}
+            on {formatDate(invoice.paidAt)}. Thank you!
           </div>
         ) : null}
 

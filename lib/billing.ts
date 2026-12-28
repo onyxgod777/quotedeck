@@ -4,6 +4,7 @@ import {
   getPlan,
   getPlanByStripePrice,
   getUsage,
+  markInvoicePaidByStripe,
   updateWorkspaceBilling,
   type BillingPatch,
   type Plan,
@@ -22,6 +23,11 @@ export function getStripe(): Stripe | null {
 
 export function getWebhookSecret(): string | null {
   return process.env.STRIPE_WEBHOOK_SECRET || null;
+}
+
+/** True when Stripe keys are present, so online payments can start. */
+export function isStripeConfigured(): boolean {
+  return Boolean(process.env.STRIPE_SECRET_KEY);
 }
 
 /** Public address of the app, used for Stripe return links. */
@@ -187,6 +193,68 @@ export async function reconcileWorkspacePlan(
 
   // Canceled, unpaid, incomplete and other states mean the month is not paid.
   return downgradeToStarter(workspace, customerIdOf(sub));
+}
+
+/* ----------------------------- Invoice payments ----------------------------- */
+
+/**
+ * Marks an invoice paid for a finished Checkout Session in payment mode.
+ * Ignored for other session types, unpaid sessions and invoices already paid.
+ */
+export async function applyInvoicePayment(
+  session: Stripe.Checkout.Session
+): Promise<boolean> {
+  if (session.mode !== "payment" || session.payment_status !== "paid") {
+    return false;
+  }
+  const invoiceId = session.metadata?.invoiceId;
+  const workspaceId = session.metadata?.workspaceId;
+  if (!invoiceId || !workspaceId) return false;
+
+  const paymentIntentId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : session.payment_intent?.id ?? null;
+  const created = session.created ?? Math.floor(Date.now() / 1000);
+  const paidAt = new Date(created * 1000).toISOString().slice(0, 10);
+  return markInvoicePaidByStripe(
+    workspaceId,
+    invoiceId,
+    paymentIntentId,
+    paidAt
+  );
+}
+
+/**
+ * Confirm an invoice payment after the payer comes back from Stripe.
+ * Only the workspace and invoice that started the session can apply it.
+ */
+export async function syncInvoiceCheckoutSession(
+  sessionId: string,
+  workspaceId: string,
+  invoiceId: string
+): Promise<boolean> {
+  const stripe = getStripe();
+  if (!stripe || !sessionId.startsWith("cs_")) return false;
+
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.retrieve(sessionId);
+  } catch (err) {
+    console.error(
+      "Stripe invoice session check error:",
+      (err as Error).message
+    );
+    return false;
+  }
+  if (
+    session.metadata?.workspaceId !== workspaceId ||
+    session.metadata?.invoiceId !== invoiceId ||
+    session.status !== "complete"
+  ) {
+    return false;
+  }
+  return applyInvoicePayment(session);
 }
 
 /* ---------------------------------- Limits ---------------------------------- */

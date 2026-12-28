@@ -112,10 +112,14 @@ CREATE TABLE IF NOT EXISTS invoices (
   terms text NOT NULL DEFAULT '',
   paid_at text,
   last_reminder_at timestamptz,
+  stripe_payment_intent_id text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, number)
 );
+
+-- Column added for online invoice payments on databases that already existed.
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS stripe_payment_intent_id text;
 
 CREATE INDEX IF NOT EXISTS invoices_workspace_id_idx ON invoices (workspace_id);
 CREATE INDEX IF NOT EXISTS invoices_client_id_idx ON invoices (client_id);
