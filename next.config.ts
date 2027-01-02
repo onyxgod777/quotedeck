@@ -1,11 +1,11 @@
 import type { NextConfig } from "next";
 
 /**
- * Full Content Security Policy. It runs in Report-Only mode for now, so
- * the browser reports anything that would be blocked without breaking
- * the page. Switch it to the enforcing header once the reports are clean.
+ * Full Content Security Policy, sent in the enforcing header.
+ * Next.js streams page data through inline scripts and React uses inline
+ * styles, so script-src and style-src keep 'unsafe-inline'.
  */
-const contentSecurityPolicyReportOnly = [
+const contentSecurityPolicy = [
   "default-src 'self'",
   // Next.js streams page data through inline scripts; React uses inline styles.
   "script-src 'self' 'unsafe-inline'",
@@ -27,11 +27,7 @@ const securityHeaders = [
     value: "max-age=31536000; includeSubDomains",
   },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
-  {
-    key: "Content-Security-Policy-Report-Only",
-    value: contentSecurityPolicyReportOnly,
-  },
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
