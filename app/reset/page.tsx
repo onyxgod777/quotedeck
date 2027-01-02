@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BrandMark } from "@/components/BrandMark";
+import { FuturisticBackground } from "@/components/FuturisticBackground";
 import { getAuth } from "@/lib/auth";
 import { resetPassword } from "@/lib/auth-actions";
 import { findPasswordReset } from "@/lib/db";
@@ -30,6 +31,7 @@ export default async function ResetPage({
   if (!valid) {
     return (
       <div className="auth-shell">
+        <FuturisticBackground />
         <div className="auth-card">
           <div className="auth-brand">
             <BrandMark />
@@ -50,6 +52,7 @@ export default async function ResetPage({
 
   return (
     <div className="auth-shell">
+      <FuturisticBackground />
       <div className="auth-card">
         <div className="auth-brand">
           <BrandMark />

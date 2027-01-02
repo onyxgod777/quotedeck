@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandMark } from "./BrandMark";
+import { FuturisticBackground } from "./FuturisticBackground";
 import { getAuth } from "@/lib/auth";
 import { SITE_NAME } from "@/lib/site";
 
@@ -20,6 +21,7 @@ export async function PublicShell({
 
   return (
     <div className="public">
+      <FuturisticBackground />
       <header className="public-head">
         <div className="public-head-inner">
           <Link href="/" className="public-brand">

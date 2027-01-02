@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BrandMark } from "@/components/BrandMark";
+import { FuturisticBackground } from "@/components/FuturisticBackground";
 import { getAuth } from "@/lib/auth";
 import { requestPasswordReset } from "@/lib/auth-actions";
 
@@ -22,6 +23,7 @@ export default async function ForgotPage({
 
   return (
     <div className="auth-shell">
+      <FuturisticBackground />
       <div className="auth-card">
         <div className="auth-brand">
           <BrandMark />

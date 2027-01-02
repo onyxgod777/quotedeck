@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BrandMark } from "@/components/BrandMark";
+import { FuturisticBackground } from "@/components/FuturisticBackground";
 import { getAuth } from "@/lib/auth";
 import { signIn } from "@/lib/auth-actions";
 import { DEMO_EMAIL, DEMO_PASSWORD } from "@/lib/db";
@@ -22,6 +23,7 @@ export default async function SignInPage({
 
   return (
     <div className="auth-shell">
+      <FuturisticBackground />
       <div className="auth-card">
       <div className="auth-brand">
         <BrandMark />
